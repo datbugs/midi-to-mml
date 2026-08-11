@@ -1,6 +1,7 @@
 import './style.css'
 import {
   TRACK_CHAR_LIMIT,
+  convertGhostStory,
   convertMergeSplit,
   convertPolyphonicTrack,
   convertSong,
@@ -12,24 +13,25 @@ import {
   type TrackAssignment,
 } from './mml'
 
-type MonoMode = 'force-high' | 'force-low' | 'split-one' | 'merge-split'
+type MonoMode = 'ghoststory' | 'force-high' | 'force-low' | 'split-one' | 'merge-split'
 
 const app = document.querySelector<HTMLDivElement>('#app')!
 
 let song: ParsedMidiSong | null = null
 let assignment: TrackAssignment = { melody: null, harmony1: null, harmony2: null }
 let result: ConversionResult | null = null
-let includeVolume = true
-/** Default: keep melody + harmony by splitting into 3 voices */
-let monoMode: MonoMode = 'merge-split'
+/** GhostStory-Piano uses fixed v15 — off by default */
+let includeVolume = false
+/** Default: GhostStory-Piano pipeline (ổn định hơn) */
+let monoMode: MonoMode = 'ghoststory'
 let bpmOverride: number | null = null
-/** 0 = keep MIDI pitch; use −12/−24 if notes sound too high on Mabi instruments */
+/** 0 = keep MIDI pitch (Ghost Story octave = MIDI//12−1) */
 let transpose = 0
 
 const ROLE_LABEL: Record<PartRole, string> = {
-  melody: 'Melody',
-  harmony1: 'Harmony 1',
-  harmony2: 'Harmony 2',
+  melody: 'Track A · Melody',
+  harmony1: 'Track B · Harmony',
+  harmony2: 'Track C · Bass',
 }
 
 function toast(msg: string) {
@@ -58,7 +60,9 @@ function currentAssignmentFromSelects(): TrackAssignment {
 
 function autoAssign() {
   if (!song) return
-  const ids = suggestTrackIds(song.tracks, 3)
+  // GhostStory-Piano merges all source notes then splits A/B/C —
+  // assign up to 3 densest tracks as sources (or all if ≤3).
+  const ids = suggestTrackIds(song.tracks, Math.min(3, song.tracks.length))
   assignment = {
     melody: ids[0] ?? null,
     harmony1: ids[1] ?? null,
@@ -76,19 +80,33 @@ function runConvert(opts: { syncFromSelects?: boolean } = {}) {
   }
   const bpm = bpmOverride ?? song.bpm
 
-  const pitchOpts = { bpm, includeVolume, transpose }
-
-  if (monoMode === 'merge-split') {
-    result = convertMergeSplit(song, assignment, pitchOpts)
-  } else if (monoMode === 'split-one') {
-    const sourceId = assignment.melody ?? song.tracks[0]?.id
-    if (sourceId == null) return
-    result = convertPolyphonicTrack(song, sourceId, pitchOpts)
+  if (monoMode === 'ghoststory') {
+    // Stable path: merge ALL non-empty MIDI tracks then A/B/C split
+    // (same as GhostStory-Piano midi_to_ghoststory.py — ignore role picks)
+    result = convertGhostStory(
+      song,
+      { melody: null, harmony1: null, harmony2: null },
+      {
+        bpm,
+        vol: 15,
+        transpose,
+        charLimit: TRACK_CHAR_LIMIT,
+      },
+    )
   } else {
-    result = convertSong(song, assignment, {
-      ...pitchOpts,
-      monophonicMode: monoMode,
-    })
+    const pitchOpts = { bpm, includeVolume, transpose }
+    if (monoMode === 'merge-split') {
+      result = convertMergeSplit(song, assignment, pitchOpts)
+    } else if (monoMode === 'split-one') {
+      const sourceId = assignment.melody ?? song.tracks[0]?.id
+      if (sourceId == null) return
+      result = convertPolyphonicTrack(song, sourceId, pitchOpts)
+    } else {
+      result = convertSong(song, assignment, {
+        ...pitchOpts,
+        monophonicMode: monoMode,
+      })
+    }
   }
   render()
 }
@@ -148,8 +166,8 @@ function render() {
     <header class="hero">
       <h1 class="brand">MIDI <span>→</span> MML</h1>
       <p class="tagline">
-        Convert MIDI → 3 track MML (Melody · Harmony 1 · Harmony 2) cho Ghost Story Thiện Nữ 2.
-        Mỗi track ≤ ${TRACK_CHAR_LIMIT} ký tự; H1/H2 cắt theo thời gian Melody.
+        Convert MIDI → 3 track MML (A giai điệu · B hòa âm · C bass) cho Ghost Story Thiện Nữ 2.
+        Engine mặc định theo GhostStory-Piano (MabiIcco) · mỗi track ≤ ${TRACK_CHAR_LIMIT} ký tự.
       </p>
     </header>
 
@@ -217,18 +235,19 @@ function render() {
               </label>
             </div>
             <div class="control-row">
-              <label class="field">Polyphony
+              <label class="field">Engine
                 <select id="mono">
-                  <option value="merge-split" ${monoMode === 'merge-split' ? 'selected' : ''}>Giữ Melody + Harmony (tách 3 voice)</option>
-                  <option value="split-one" ${monoMode === 'split-one' ? 'selected' : ''}>Tách 1 track → 3 voice</option>
-                  <option value="force-high" ${monoMode === 'force-high' ? 'selected' : ''}>Chỉ nốt cao (bỏ harmony)</option>
-                  <option value="force-low" ${monoMode === 'force-low' ? 'selected' : ''}>Chỉ nốt thấp (bỏ melody)</option>
+                  <option value="ghoststory" ${monoMode === 'ghoststory' ? 'selected' : ''}>GhostStory-Piano (ổn định · khuyến nghị)</option>
+                  <option value="merge-split" ${monoMode === 'merge-split' ? 'selected' : ''}>Legacy: Giữ Melody + Harmony</option>
+                  <option value="split-one" ${monoMode === 'split-one' ? 'selected' : ''}>Legacy: Tách 1 track → 3 voice</option>
+                  <option value="force-high" ${monoMode === 'force-high' ? 'selected' : ''}>Legacy: Chỉ nốt cao</option>
+                  <option value="force-low" ${monoMode === 'force-low' ? 'selected' : ''}>Legacy: Chỉ nốt thấp</option>
                 </select>
               </label>
             </div>
             <label class="field" style="grid-template-columns: auto 1fr; align-items: center; display:flex; gap:.5rem;">
               <input id="vol" type="checkbox" ${includeVolume ? 'checked' : ''} />
-              Ghi volume (V0–15) từ velocity
+              Volume cố định v15 (Ghost Story) / ghi V từ velocity (legacy)
             </label>
             <div class="btn-row">
               <button class="primary" id="convert">Convert</button>
@@ -236,11 +255,10 @@ function render() {
               <button class="gold" id="copy-all" ${result ? '' : 'disabled'}>Copy MML@</button>
             </div>
             <p class="empty-hint">
-              Format: <code>MML@melody,harmony1,harmony2;</code><br/>
-              BPM lấy từ file MIDI khi thả/upload. Transpose mặc định <strong>0</strong> (giữ nguyên MIDI);
-              chọn −12/−24 nếu nốt cao quá (o6–o7) trên nhạc cụ Mabi —
-              xem <a href="https://wiki.mabinogiworld.com/view/MML" target="_blank" rel="noreferrer">wiki MML</a>.<br/>
-              Giới hạn: <strong>${TRACK_CHAR_LIMIT}</strong> ký tự / track · H1/H2 cắt theo Melody
+              Format: <code>MML@T…A…,T…B…,T…C…;</code><br/>
+              Engine GhostStory-Piano: gộp mọi track MIDI → A nốt cao · B hòa âm · C bass · lưới 1/64 · octave giữ MIDI.<br/>
+              BPM lấy từ file khi thả. Transpose mặc định <strong>0</strong>. Giới hạn <strong>${TRACK_CHAR_LIMIT}</strong> ký tự / track.
+              (Gán track bên trái chỉ dùng cho engine Legacy.)
             </p>
           </div>
         </div>

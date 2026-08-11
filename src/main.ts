@@ -23,8 +23,8 @@ let includeVolume = true
 /** Default: keep melody + harmony by splitting into 3 voices */
 let monoMode: MonoMode = 'merge-split'
 let bpmOverride: number | null = null
-/** MIDI piano often 1 octave high for Mabi instruments — see wiki MML octave notes */
-let transpose = -12
+/** 0 = keep MIDI pitch; use −12/−24 if notes sound too high on Mabi instruments */
+let transpose = 0
 
 const ROLE_LABEL: Record<PartRole, string> = {
   melody: 'Melody',
@@ -100,11 +100,12 @@ async function onFile(file: File) {
   }
   try {
     song = await parseMidiFile(file)
+    // Use BPM from MIDI file; keep pitch as-is unless user changes Transpose
     bpmOverride = null
-    transpose = -12
+    transpose = 0
     autoAssign()
     runConvert({ syncFromSelects: false })
-    toast(`Đã tải: ${song.name} · transpose ${transpose}`)
+    toast(`Đã tải: ${song.name} · ${song.bpm} BPM · transpose ${transpose}`)
   } catch (err) {
     console.error(err)
     toast('Không đọc được MIDI')
@@ -236,9 +237,9 @@ function render() {
             </div>
             <p class="empty-hint">
               Format: <code>MML@melody,harmony1,harmony2;</code><br/>
-              Nốt cao quá (o6–o7) dễ chói / sai tiếng trên nhiều nhạc cụ —
-              xem <a href="https://wiki.mabinogiworld.com/view/MML" target="_blank" rel="noreferrer">wiki MML</a>.
-              Mặc định <strong>transpose −12</strong> + gập về vùng o2–o6.<br/>
+              BPM lấy từ file MIDI khi thả/upload. Transpose mặc định <strong>0</strong> (giữ nguyên MIDI);
+              chọn −12/−24 nếu nốt cao quá (o6–o7) trên nhạc cụ Mabi —
+              xem <a href="https://wiki.mabinogiworld.com/view/MML" target="_blank" rel="noreferrer">wiki MML</a>.<br/>
               Giới hạn: <strong>${TRACK_CHAR_LIMIT}</strong> ký tự / track · H1/H2 cắt theo Melody
             </p>
           </div>

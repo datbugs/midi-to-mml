@@ -68,6 +68,19 @@ body::before {
   color: var(--gold);
 }
 
+.brand-sub {
+  margin: -0.15rem 0 0;
+  font-family: var(--display);
+  font-size: clamp(1.05rem, 2.4vw, 1.35rem);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: var(--gold);
+}
+
+.brand-sub span {
+  color: var(--gold);
+}
+
 .tagline {
   margin: 0;
   max-width: 36rem;

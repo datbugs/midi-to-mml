@@ -164,7 +164,8 @@ function render() {
 
   app.innerHTML = `
     <header class="hero">
-      <h1 class="brand">MIDI <span>→</span> MML</h1>
+      <h1 class="brand">Chó Na Ăng Cức</h1>
+      <p class="brand-sub">MIDI <span>→</span> MML</p>
       <p class="tagline">
         Convert MIDI → 3 track MML (A giai điệu · B hòa âm · C bass) cho Ghost Story Thiện Nữ 2.
         Engine mặc định theo GhostStory-Piano (MabiIcco) · mỗi track ≤ ${TRACK_CHAR_LIMIT} ký tự.
